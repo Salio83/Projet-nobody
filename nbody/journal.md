@@ -32,4 +32,12 @@
 
 8. Manifestes rangés par service dans k8s/<service>/.
 
-À faire : Ingress /api → gateway (1.5), puis le store (2.1).
+9. Ingress (k8s/ingress.yaml), classe traefik : /api (Prefix) → Service gateway:3000. Un seul Ingress pour l'application, à la racine de k8s/ ; la règle / vers le front sera ajoutée à l'étape 2.1. Pas de fichier namespace.yaml : le namespace vient du contexte kubectl.
+
+10. Débogage de l'Ingress :
+   - `curl localhost/api/health` renvoyait un 404 Express venant de l'Ingress d'un ancien TP (tpk3s, `/` → service-a), qui partage le même Traefik.
+   - Traefik ne voyait pas le nouvel Ingress : il ne joignait plus l'API (`10.43.0.1:443 network is unreachable`), car le nœud avait gardé l'IP de l'ancien réseau Wi-Fi (162.38.34.31 au lieu de 172.24.107.32). Corrigé par `systemctl restart k3s`.
+   - Ensuite 502 de Traefik : le trafic pod → pod était rejeté par firewalld (`No route to host`). Ajout des réseaux des pods (10.42.0.0/16) et des Services (10.43.0.0/16) dans la zone trusted.
+   - Résultat : `curl localhost/api/health` → 503 `{"status":"degraded","store":false,...}`, réponse de la gateway via Ingress → Service → pod. Étape 1 terminée.
+
+À faire : le store (2.1) : Dockerfile, image, Deployment à 1 réplica, PVC sur /data, Service `store`. Prévoir le conflit sur / avec l'Ingress tpk3s avant d'ajouter le front.
