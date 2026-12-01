@@ -20,4 +20,16 @@
 
 4. Publication : image taguée et poussée sur ghcr.io/salio83/nbody-gateway:v2.
 
-À faire : vérifier que le package ghcr.io est public (sinon ImagePullBackOff), puis Deployment, Service et Ingress de la gateway (1.3 à 1.5).
+5. Package ghcr.io passé en public : le cluster tire l'image sans imagePullSecret. Ajout d'un .dockerignore (node_modules) pour alléger le contexte de build.
+
+6. Deployment de la gateway (k8s/gateway/gateway-deployment.yaml), 1 réplica :
+   - STORE_URL passé de `http://localhost:4000` à `http://store:4000` : dans un pod, localhost désigne le pod ; le store sera joint par le nom de son Service.
+   - requests/limits CPU et mémoire (QoS Burstable). À surveiller : la gateway au repos utilise déjà ~93 Mi pour une limite de 128 Mi.
+   - Sondes : une première version sur /health et /ready (routes inexistantes → 404 → redémarrages par la liveness). Corrigé : readiness sur /api/health (503 tant que le store est absent, le pod reste 0/1), liveness sur /metrics (200 même sans store).
+   - Le rolling update reste bloqué : l'ancien pod (sans sonde) continue de servir tant que le nouveau n'est pas prêt. Il se terminera quand le store sera déployé.
+
+7. Service `gateway` (k8s/gateway/gateway-service.yaml), ClusterIP, port 3000 → targetPort 3000. Nom et port alignés sur le README (`http://gateway:3000`). L'EndpointSlice liste les deux pods, le nouveau marqué ready=false : il ne reçoit pas de trafic.
+
+8. Manifestes rangés par service dans k8s/<service>/.
+
+À faire : Ingress /api → gateway (1.5), puis le store (2.1).
