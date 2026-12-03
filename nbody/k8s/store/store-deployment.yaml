@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: store
-        image: ghcr.io/salio83/nbody-store:latest
+        image: ghcr.io/salio83/nbody-store:v1
         ports:
         - containerPort: 4000
         env:
@@ -33,11 +33,6 @@ spec:
             memory: 128Mi
         readinessProbe:
           httpGet:
-            path: /api/health
-            port: 3000
+            path: /health
+            port: 4000
           periodSeconds: 5
-        livenessProbe:
-          httpGet:
-            path: /metrics    
-            port: 3000
-          periodSeconds: 10
