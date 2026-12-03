@@ -259,7 +259,7 @@ cd front   && npm install && npm run dev        # http://localhost:5173
 ```
 
 Plusieurs workers sur la même machine : donnez à chacun **son nom** et **son port de métriques**
-(sinon ils prennent tous les deux le nom de la machine et le port 9100) :
+(sinon ils prennent tous les deux  le nom de la machine et le port 9100) :
 
 ```sh
 cd worker-node && WORKER_NAME=node-1 METRICS_PORT=9101 GATEWAY_URL=http://localhost:3000 node worker.js
