@@ -1,8 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: store-deployment
-  namespace: projet-nbody             
+  name: store-deployment             
   labels:
     app: store
 spec:
@@ -20,6 +19,8 @@ spec:
       containers:
         - name: store
           image: ghcr.io/salio83/nbody-store:v1
+          ports: 
+            - containerPort: 4000
           env:
             - name: PORT
               value: "4000"

@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: gateway
-        image: ghcr.io/salio83/nbody-gateway:latest
+        image: ghcr.io/salio83/nbody-gateway:v2
         ports:
         - containerPort: 3000
         env:
