@@ -41,3 +41,8 @@
    - Résultat : `curl localhost/api/health` → 503 `{"status":"degraded","store":false,...}`, réponse de la gateway via Ingress → Service → pod. Étape 1 terminée.
 
 À faire : le store (2.1) : Dockerfile, image, Deployment à 1 réplica, PVC sur /data, Service `store`. Prévoir le conflit sur / avec l'Ingress tpk3s avant d'ajouter le front.
+
+
+strategy: Recreate sur le store : c'est cohérent avec un PVC ReadWriteOnce sur local-path. Avec RollingUpdate, le nouveau pod pourrait attendre un volume encore tenu par l'ancien.
+- La sonde de vie de la gateway sur /metrics : bon choix, parce que /metrics ne dépend pas du store. Si tu l'avais mise sur /api/health, une panne du store ferait redémarrer la gateway en boucle. La sonde de disponibilité sur /api/health retire simplement la gateway du trafic tant que le store est injoignable.
+- Le PVC db-data est en Pending : c'est normal. La StorageClass local-path est en WaitForFirstConsumer, donc le volume ne sera créé que quand le pod store qui le monte sera appliqué. Ta nouvelle version du store n'est pas encore déployée (le dry-run indique « configured »).

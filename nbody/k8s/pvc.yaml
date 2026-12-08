@@ -1,12 +1,12 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-name: db-data
-namespace: lab
+  name: db-data
+  namespace: projet-nbody
 spec:
-accessModes:
-- ReadWriteOnce 
-storageClassName: local-path
-resources:
-requests:
-storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

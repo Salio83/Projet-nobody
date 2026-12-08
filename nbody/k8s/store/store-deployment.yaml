@@ -2,10 +2,13 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: store-deployment
+  namespace: projet-nbody             
   labels:
     app: store
 spec:
   replicas: 1
+  strategy:
+    type: Recreate          
   selector:
     matchLabels:
       app: store
@@ -15,24 +18,29 @@ spec:
         app: store
     spec:
       containers:
-      - name: store
-        image: ghcr.io/salio83/nbody-store:v1
-        ports:
-        - containerPort: 4000
-        env:
-        - name: PORT
-          value: "4000"
-        - name: DATA_DIR
-          value: "/data"
-        resources:
-          requests:
-            cpu: 100m
-            memory: 64Mi
-          limits:
-            cpu: 250m
-            memory: 128Mi
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: 4000
-          periodSeconds: 5
+        - name: store
+          image: ghcr.io/salio83/nbody-store:v1
+          env:
+            - name: PORT
+              value: "4000"
+            - name: DATA_DIR
+              value: /data
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: db-data
