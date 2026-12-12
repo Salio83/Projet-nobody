@@ -3,10 +3,10 @@ kind: Service
 metadata:
   name: front
   labels:
-    app: front
+    app: front 
 spec:
   selector:
-    app: front
+    app: front #on envoie le traffic vers le pod front
   ports:
     - protocol: TCP
       port: 80
