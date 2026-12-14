@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: worker
+  name: nbody-worker-node
   labels:
     app: worker
 spec:
