@@ -46,3 +46,61 @@
 strategy: Recreate sur le store : c'est cohérent avec un PVC ReadWriteOnce sur local-path. Avec RollingUpdate, le nouveau pod pourrait attendre un volume encore tenu par l'ancien.
 - La sonde de vie de la gateway sur /metrics : bon choix, parce que /metrics ne dépend pas du store. Si tu l'avais mise sur /api/health, une panne du store ferait redémarrer la gateway en boucle. La sonde de disponibilité sur /api/health retire simplement la gateway du trafic tant que le store est injoignable.
 - Le PVC db-data est en Pending : c'est normal. La StorageClass local-path est en WaitForFirstConsumer, donc le volume ne sera créé que quand le pod store qui le monte sera appliqué. Ta nouvelle version du store n'est pas encore déployée (le dry-run indique « configured »).
+
+
+
+1. Préparer
+
+NS=projet-nbody
+API=http://localhost
+
+# Vider l'univers (supprime les galaxies en cours)
+curl -X DELETE $API/api/galaxies
+
+# Créer 6 galaxies identiques : 1000 corps, même graine
+for i in 1 2 3 4 5 6; do
+  curl -s -X POST $API/api/galaxies -H 'content-type: application/json' \
+       -d '{"model":"disque","n":1000,"steps":100000,"seed":42}'; echo
+done
+
+Je mets steps très grand pour qu'aucune galaxie ne se termine pendant les mesures. Avec la valeur par défaut, une galaxie finie ne serait plus calculée et fausserait les chiffres.
+
+2. Pour chaque ligne du tableau
+
+Les 6 configurations (node / python) sont : 1/0, 0/1, 1/1, 3/0, 0/3, 3/3.
+
+kubectl -n $NS scale deploy nbody-worker-node   --replicas=0
+kubectl -n $NS scale deploy nbody-worker-python --replicas=0
+
+1. Attends environ 30 s. Les pods doivent être Running, et les galaxies rendues par les pods arrêtés doivent avoir été reprises.
+2. Relève les valeurs :
+   - en cours / en attente / ms/pas : avec curl -s $API/api/stats, ce sont running, waiting et langs.<lang>.msPerStep ;
+   - pas/s : sur le front, ou en comptant les pas sur 10 s comme je l'ai fait tout à l'heure.
+3. Note les valeurs dans la ligne correspondante, puis passe à la configuration suivante.
+
+Ce que tu devrais observer
+
+- en attente = 6 − nombre total de workers, puisqu'un worker ne calcule qu'une galaxie à la fois. Par exemple, 1/0 donne 1 en cours et 5 en attente, et 3/3 donne 6 en cours et 0 en attente.
+- ms/pas dépend surtout du langage et presque pas du nombre de réplicas : environ 10 ms pour Node et environ 550 ms pour Python.
+- pas/s augmente avec le nombre de workers, mais un worker Python apporte beaucoup moins qu'un worker Node.
+
+Tu peux aussi ajouter une colonne « ms/pas avec STEP_DELAY_MS=0 ». Le délai de 40 ms par pas plafonne le débit de Node, mais pas vraiment celui de Python, qui est limité par son temps de calcul.
+
+Si tu veux, je peux lancer toute la série et remplir le tableau du README automatiquement.
+
+
+curl -s $API/api/stats
+{"galaxies":6,"running":1,"waiting":5,"finished":0,"error":0,"paused":0,"workers":1,"langs":{"node":{"running":1,"workers":1,"msPerStep":6.6}},"pod":"nbody-gateway-7774b46c49-rbngb"}% 
+15/12, branche feat/worker_python
+
+1. Worker Python : le pod plantait avec `Cannot find module '/app/python'`. Le Dockerfile partait de `node:22-alpine`, qui ne contient pas Python. L'entrypoint de l'image Node ne trouvait pas la commande `python`, ajoutait `node` devant et lançait donc `node python worker.py`. Passage à `python:3.13-alpine`, avec un utilisateur non-root `worker` (l'utilisateur `node` n'existe pas dans cette image) et `PYTHONUNBUFFERED=1` pour voir les logs tout de suite. worker.py n'utilise que la bibliothèque standard : pas de requirements.txt.
+
+2. Test en local avec `docker run` : `Bind for 0.0.0.0:9100 failed: port is already allocated`. Le conteneur worker-node publiait déjà le port 9100 sur l'hôte. Le worker Python est publié sur un autre port de l'hôte (`-p 9101:9100`).
+
+3. Mesures de comparaison Node / Python (tableau du README, section « Comparer les langages ») : 6 galaxies `disque` de 1000 corps (graine 42), les 6 configurations de réplicas passées avec `kubectl scale`, 30 s de stabilisation puis 30 s de mesure. Script : compter les `step` de `/api/galaxies` à 30 s d'écart, lire les ms/pas dans `/api/stats`.
+   - ms/pas : environ 7 à 14 ms pour Node, 530 à 720 ms pour Python (Python pur interprété contre le JIT de V8, et un seul cœur à cause du GIL).
+   - Le débit Python monte avec les réplicas (1,5 → 4,3 pas/s). Le débit Node non (9,4 → 14,0, puis 6,9 en 3/3).
+   - Goulot d'étranglement trouvé : la gateway. `kubectl top` : 242m pour une limite de 250m pendant la mesure 3/3 (store à 201m pour 250m). Chaque pas fait un `PUT` de l'état complet de la galaxie.
+   - Après les mesures, réplicas remis comme avant : worker-node 0, worker-python 1.
+
+À faire : augmenter la limite CPU de la gateway (et du store), ou passer la gateway à plusieurs réplicas, puis refaire les mesures Node pour vérifier que le débit suit le nombre de workers.
