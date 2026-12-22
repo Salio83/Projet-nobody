@@ -104,3 +104,21 @@ curl -s $API/api/stats
    - Après les mesures, réplicas remis comme avant : worker-node 0, worker-python 1.
 
 À faire : augmenter la limite CPU de la gateway (et du store), ou passer la gateway à plusieurs réplicas, puis refaire les mesures Node pour vérifier que le débit suit le nombre de workers.
+
+17/12, branche feat/worker_python : fin de l'étape 2.4
+
+1. Lignes à 2 réplicas ajoutées au tableau du README (même protocole : 6 galaxies `disque` de 1000 corps, graine 42, 30 s de stabilisation, 30 s de mesure). L'univers a été vidé avant.
+   - 2/0 : 2 en cours, 4 en attente, Node 14,0 pas/s, 6,7 ms/pas. Gateway à 231m (limite 250m), store à 203m.
+   - 0/2 : 2 en cours, 4 en attente, Python 3,0 pas/s, 547,4 ms/pas. Gateway à 85m, store à 73m.
+   - 2/2 : 4 en cours, 2 en attente, Node 11,2 pas/s (7,1 ms/pas), Python 2,5 pas/s (535,2 ms/pas). Gateway à 238m, store à 210m.
+   - Python : 1,5 → 3,0 → 4,3 pas/s pour 1 → 2 → 3 réplicas, le débit suit les réplicas. Node : 9,4 → 14,0 → 14,0, il plafonne dès 2 réplicas (gateway saturée).
+
+2. Suppression d'un pod worker (script : suivre une galaxie toutes les 0,5 s via /api/galaxies, pendant `kubectl delete pod`) :
+   - 1 Node + 1 Python, 6 galaxies : la galaxie du pod Node supprimé passe `waiting` en 0,8 s, au pas 694. Le nouveau pod créé par le Deployment prend une autre galaxie en attente (la première de la file) ; celle-ci garde son pas 694 dans le store et attend son tour.
+   - 3 Node + 3 Python, 6 galaxies (aucune en attente) : suppression normale d'un pod Node → `waiting` à 0,8 s, reprise à 1,4 s par un autre pod Node, au même pas (1226). Aucun pas perdu.
+   - Même test avec `--grace-period=0 --force` sur un pod Python : même résultat (`waiting` à 1,4 s, reprise à 2,1 s au pas 834). Le kubelet envoie quand même SIGTERM avec un court délai de grâce, donc le worker rend sa galaxie.
+   - Pas testé : un vrai crash (SIGKILL sans rendre la galaxie). Le worker est le PID 1 du conteneur et `kill -9 1` lancé depuis le conteneur est ignoré par le noyau ; il faudrait `sudo k3s crictl stop -t 0 <conteneur>`. Attendu : la galaxie reste `running` jusqu'à l'expiration du bail (LEASE_MS = 15000 sur la gateway), puis est reprise.
+
+3. Problème vu pendant les tests : les Deployments nbody-worker-node et nbody-worker-python ont le même sélecteur `app: worker`. `kubectl exec deploy/nbody-worker-python` est tombé sur un pod Node. Les ReplicaSets se distinguent par pod-template-hash donc les réplicas restent justes, mais des sélecteurs qui se chevauchent sont déconseillés. À corriger : `app: worker-node` / `app: worker-python` (le sélecteur est immuable : supprimer puis recréer les Deployments).
+
+4. Réplicas remis comme avant les tests : worker-node 3, worker-python 2.

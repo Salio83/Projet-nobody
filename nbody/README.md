@@ -217,11 +217,14 @@ Créez 6 galaxies de 1000 corps (même graine), puis choisissez à la main quel 
 | 1                      | 0                        | 1        | 5          | 9.4        | —           | 8.1         | —            |
 | 0                      | 1                        | 1        | 5          | —          | 1.5         | —           | 717.7        |
 | 1                      | 1                        | 2        | 4          | 10.4       | 1.4         | 13.8        | 532.1        |
+| 2                      | 0                        | 2        | 4          | 14.0       | —           | 6.7         | —            |
+| 0                      | 2                        | 2        | 4          | —          | 3.0         | —           | 547.4        |
+| 2                      | 2                        | 4        | 2          | 11.2       | 2.5         | 7.1         | 535.2        |
 | 3                      | 0                        | 3        | 3          | 14.0       | —           | 6.8         | —            |
 | 0                      | 3                        | 3        | 3          | —          | 4.3         | —           | 576.9        |
 | 3                      | 3                        | 6        | 0          | 6.9        | 2.9         | 10.9        | 576.6        |
 
-Conditions de mesure (15/12) : cluster k3s à un nœud (16 cœurs), 6 galaxies `disque` de 1000 corps (graine 42,
+Conditions de mesure (15/12, lignes à 2 réplicas le 17/12) : cluster k3s à un nœud (16 cœurs), 6 galaxies `disque` de 1000 corps (graine 42,
 `steps` = 100000), `STEP_DELAY_MS` = 40 par défaut, gateway à 1 réplica (limite CPU 250m). Après chaque
 changement de réplicas : 30 s de stabilisation, puis pas/s compté sur 30 s à partir des `step` de
 `/api/galaxies`. Les ms/pas viennent de `/api/stats`. Les pas/s sont des totaux par langage.
@@ -233,12 +236,13 @@ Observations :
 - **ms/pas** : environ 7 à 14 ms pour Node et 530 à 720 ms pour Python, soit un worker Python 50 à 80 fois plus
   lent. Le calcul en O(n²) tourne en Python pur : CPython interprète la double boucle, alors que V8 la compile à la
   volée (JIT). À cause du GIL, le worker Python n'utilise qu'un seul cœur.
-- **pas/s Python** : le débit monte presque linéairement avec les réplicas (1,5 → 4,3 pour 1 → 3 workers), car il
-  est limité par le calcul.
-- **pas/s Node** : le débit ne suit pas le nombre de réplicas (9,4 → 14,0 pour 1 → 3 workers, puis 6,9 en 3/3). Un
+- **pas/s Python** : le débit monte presque linéairement avec les réplicas (1,5 → 3,0 → 4,3 pour 1 → 2 → 3 workers),
+  car il est limité par le calcul.
+- **pas/s Node** : le débit ne suit pas le nombre de réplicas (9,4 → 14,0 → 14,0 pour 1 → 2 → 3 workers,
+  puis 11,2 en 2/2 et 6,9 en 3/3) : il plafonne dès 2 workers. Un
   worker Node seul est limité par les 40 ms de `STEP_DELAY_MS` et l'aller-retour réseau. À plusieurs, c'est la
   gateway qui limite : chaque pas fait un `PUT` de l'état complet (1000 corps), et la gateway est plafonnée à
-  250m de CPU (`kubectl top` : 242m pendant la mesure 3/3, store à 201m). Dans le cas 3/3, les workers Python
+  250m de CPU (`kubectl top` : 231m dès la mesure 2/0, 242m pendant la mesure 3/3, store à 201m). Dans le cas 3/3, les workers Python
   chargent aussi la gateway, ce qui fait baisser le débit Node.
 
 ## Simuler une charge sur la gateway (si votre sujet le demande)
